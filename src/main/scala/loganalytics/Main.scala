@@ -1,6 +1,7 @@
 package loganalytics
 
 import org.apache.spark.sql.SparkSession
+import loganalytics.analytics.TrafficAnalytics
 import loganalytics.parser.AccessLogParser
 import loganalytics.transform.LogTransformer
 
@@ -20,12 +21,30 @@ object Main {
       val rawLogs = spark.read.text(inputPath)
       val parsedLogs = AccessLogParser.parse(rawLogs)
       val result = LogTransformer.transform(parsedLogs)
+      val traffic = TrafficAnalytics.analyze(result.cleanLogs)(spark)
 
       result.cleanLogs.show(10, truncate = false)
 
       println(s"Total records: ${parsedLogs.count()}")
       println(s"Clean records: ${result.cleanLogs.count()}")
       println(s"Records needing review: ${result.reviewLogs.count()}")
+
+      println("Traffic summary:")
+      traffic.summary.show(truncate = false)
+      println("Requests per minute (first 20):")
+      traffic.requestsPerMinute.show(20, truncate = false)
+      println("Peak traffic minute:")
+      traffic.peakTrafficMinute.show(truncate = false)
+      println("Top endpoints:")
+      traffic.topEndpoints.show(truncate = false)
+      println("Hourly traffic:")
+      traffic.hourlyTraffic.show(truncate = false)
+      println("Requests by method:")
+      traffic.methodDistribution.show(truncate = false)
+      println("Requests by status category:")
+      traffic.statusCategoryDistribution.show(truncate = false)
+      println("Top endpoints by response bytes:")
+      traffic.bytesByEndpoint.show(truncate = false)
 
       if (result.reviewLogs.limit(1).count() > 0) {
         println("Records needing review:")
