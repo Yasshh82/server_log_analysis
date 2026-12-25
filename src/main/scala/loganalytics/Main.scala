@@ -1,6 +1,7 @@
 package loganalytics
 
 import org.apache.spark.sql.SparkSession
+import loganalytics.analytics.ErrorAnalytics
 import loganalytics.analytics.TrafficAnalytics
 import loganalytics.parser.AccessLogParser
 import loganalytics.transform.LogTransformer
@@ -22,6 +23,7 @@ object Main {
       val parsedLogs = AccessLogParser.parse(rawLogs)
       val result = LogTransformer.transform(parsedLogs)
       val traffic = TrafficAnalytics.analyze(result.cleanLogs)(spark)
+      val errors = ErrorAnalytics.analyze(result.cleanLogs)(spark)
 
       result.cleanLogs.show(10, truncate = false)
 
@@ -45,6 +47,15 @@ object Main {
       traffic.statusCategoryDistribution.show(truncate = false)
       println("Top endpoints by response bytes:")
       traffic.bytesByEndpoint.show(truncate = false)
+
+      println("HTTP error summary:")
+      errors.summary.show(truncate = false)
+      println("Counts by error status code:")
+      errors.statusCodeCounts.show(truncate = false)
+      println("Endpoints with 404 or 500 errors:")
+      errors.endpointFailures.show(truncate = false)
+      println("Server error rate per minute (first 20):")
+      errors.serverErrorRatePerMinute.show(20, truncate = false)
 
       if (result.reviewLogs.limit(1).count() > 0) {
         println("Records needing review:")
