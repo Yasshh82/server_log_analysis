@@ -1,0 +1,15 @@
+target/
+project/target/
+project/project/
+.bloop/
+.metals/
+project/.bloop/
+project/metals.sbt/
+.idea/
+.vscode/
+.bsp/
+metals.sbt
+data/raw/
+output/
+*.gz
+*.parquet
