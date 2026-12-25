@@ -1,8 +1,8 @@
 package loganalytics
 
 import org.apache.spark.sql.SparkSession
-import org.apache.spark.sql.functions.col
 import loganalytics.parser.AccessLogParser
+import loganalytics.transform.LogTransformer
 
 object Main {
   def main(args: Array[String]): Unit = {
@@ -19,28 +19,17 @@ object Main {
       spark.sparkContext.setLogLevel("WARN")
       val rawLogs = spark.read.text(inputPath)
       val parsedLogs = AccessLogParser.parse(rawLogs)
-      val validLogs = parsedLogs.filter(col("valid_record"))
-      val rejectedLogs = parsedLogs.filter(!col("valid_record"))
+      val result = LogTransformer.transform(parsedLogs)
 
-      validLogs
-        .select(
-          "client_host",
-          "timestamp",
-          "method",
-          "endpoint",
-          "protocol",
-          "status_code",
-          "response_bytes"
-        )
-        .show(10, truncate = false)
+      result.cleanLogs.show(10, truncate = false)
 
       println(s"Total records: ${parsedLogs.count()}")
-      println(s"Valid records: ${validLogs.count()}")
-      println(s"Rejected records: ${rejectedLogs.count()}")
+      println(s"Clean records: ${result.cleanLogs.count()}")
+      println(s"Records needing review: ${result.reviewLogs.count()}")
 
-      if (rejectedLogs.limit(1).count() > 0) {
-        println("Rejected record examples:")
-        rejectedLogs.select("value").show(10, truncate = false)
+      if (result.reviewLogs.limit(1).count() > 0) {
+        println("Records needing review:")
+        result.reviewLogs.select("value", "review_reason").show(10, truncate = false)
       }
     } finally {
       spark.stop()
