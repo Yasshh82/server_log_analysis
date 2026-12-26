@@ -4,19 +4,28 @@ import org.apache.spark.sql.SparkSession
 import loganalytics.analytics.ErrorAnalytics
 import loganalytics.analytics.SecurityAnalytics
 import loganalytics.analytics.TrafficAnalytics
+import loganalytics.output.ReportWriter
 import loganalytics.parser.AccessLogParser
 import loganalytics.transform.LogTransformer
 
 object Main {
   def main(args: Array[String]): Unit = {
     val inputPath = args.headOption.getOrElse("data/sample/sample.log")
+    val outputRoot = args.lift(1).getOrElse("output")
 
-    val spark = SparkSession.builder()
+    val builder = SparkSession.builder()
       .appName("Web Server Log Analytics")
       .master("local[*]")
       .config("spark.sql.session.timeZone", "UTC")
       .config("spark.sql.shuffle.partitions", "8")
-      .getOrCreate()
+
+    if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+      builder
+        .config("spark.hadoop.fs.file.impl", "loganalytics.io.WindowsLocalFileSystem")
+        .config("spark.hadoop.fs.file.impl.disable.cache", "true")
+    }
+
+    val spark = builder.getOrCreate()
 
     try {
       spark.sparkContext.setLogLevel("WARN")
@@ -26,6 +35,14 @@ object Main {
       val traffic = TrafficAnalytics.analyze(result.cleanLogs)(spark)
       val errors = ErrorAnalytics.analyze(result.cleanLogs)(spark)
       val security = SecurityAnalytics.analyze(result.cleanLogs)(spark)
+      ReportWriter.write(
+        result.cleanLogs,
+        result.reviewLogs,
+        traffic,
+        errors,
+        security,
+        outputRoot
+      )
 
       result.cleanLogs.show(10, truncate = false)
 
@@ -61,6 +78,7 @@ object Main {
 
       println("Suspicious activity rule matches:")
       security.detections.show(100, truncate = false)
+      println(s"Parquet and CSV reports written under: $outputRoot")
 
       if (result.reviewLogs.limit(1).count() > 0) {
         println("Records needing review:")

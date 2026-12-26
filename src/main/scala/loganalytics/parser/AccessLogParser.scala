@@ -16,7 +16,11 @@ object AccessLogParser {
       .withColumn("method", regexp_extract(col("value"), pattern, 3))
       .withColumn("endpoint_raw", regexp_extract(col("value"), pattern, 4))
       .withColumn("protocol_raw", regexp_extract(col("value"), pattern, 5))
-      .withColumn("status_code", regexp_extract(col("value"), pattern, 6).cast("int"))
+      .withColumn(
+        "status_code",
+        when(col("valid_format"), regexp_extract(col("value"), pattern, 6).cast("int"))
+          .otherwise(lit(null).cast("int"))
+      )
       .withColumn("response_bytes_raw", regexp_extract(col("value"), pattern, 7))
 
     extracted

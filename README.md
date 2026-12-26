@@ -1,39 +1,119 @@
 # Web Server Log Analytics
 
-A local Scala and Apache Spark project for exploring and analyzing NASA's July 1995 HTTP access logs.
+A local big data project that parses NASA's July 1995 HTTP access logs with Scala and Apache Spark, then produces traffic, HTTP error, and rule based security reports.
 
-## Current phase: suspicious activity detection
+## Architecture
 
-Requirements: Java 17 or 21 and SBT. The project pins Scala 2.13.16 and Spark 4.0.1.
+```mermaid
+flowchart LR
+    A[Raw access logs] --> B[Spark text ingestion]
+    B --> C[Regex parser]
+    C --> D[Structured records]
+    D --> E[Validation and cleaning]
+    E --> F[Traffic analytics]
+    E --> G[HTTP error analytics]
+    E --> H[Rule based activity detection]
+    F --> I[CSV reports]
+    G --> I
+    H --> I
+    E --> J[Date partitioned Parquet]
+```
 
-Run the 10,000-line development sample:
+## Technology
+
+- Java 17 or 21
+- Scala 2.13.16
+- Apache Spark SQL 4.0.1
+- SBT 1.10.7
+- ScalaTest 3.2.19
+- Parquet and CSV output
+
+## Dataset and attribution
+
+The project uses the NASA HTTP logs for July 1995. The source archive is available from the [NASA-HTTP dataset mirror](https://github.com/greymd/NASA-HTTP/raw/main/NASA_access_log_Jul95.gz). The original dataset description says the traces may be freely redistributed. The full input is kept locally at `data/raw/nasa_access.log` and excluded from Git. A 10,000-line sample and a small synthetic security sample are kept under `data/sample/`.
+
+The access records contain client host, timestamp, request method and target, HTTP protocol, status code, and response size. Host values can be IP addresses or domain names.
+
+## Supported format
+
+The parser supports Apache Common Log Format request records and the standard Combined Log Format suffix. The request protocol and the trailing combined fields are optional. Query parameters are removed from the normalized endpoint. A response size of `-` becomes null. Invalid timestamps and malformed lines are retained in a review DataFrame.
+
+This parser does not claim support for every custom Apache or Nginx log format. The NASA logs do not contain request latency or user-agent fields.
+
+## Setup and run
+
+Install Java 17 or 21 and SBT. From the project root, run the default 10,000-line sample:
 
 ```powershell
 sbt "runMain loganalytics.Main"
 ```
 
-Pass a different input path to load another text file:
+Run the full NASA log or another log file by passing its path:
 
 ```powershell
 sbt "runMain loganalytics.Main data/raw/nasa_access.log"
 ```
 
-The full source file is stored at `data/raw/nasa_access.log`; the sample is at `data/sample/sample.log`.
-
-`AccessLogParser` parses Common/Combined Log Format request lines into structured columns. It accepts an optional HTTP protocol and an optional trailing Combined Log Format suffix. Query strings are removed from the normalized endpoint, missing response sizes (`-`) become null, and timestamps are parsed using the original offset with Spark's session timezone set to UTC.
-
-`LogTransformer` uppercases methods, adds status category, UTC date, UTC hour, and an error flag. Malformed records, invalid timestamps, and status codes outside 100–599 are retained in a review DataFrame with a reason. Duplicate requests are preserved; identical log lines can represent separate real requests.
-
-`TrafficAnalytics` reports total requests, distinct client identifiers, total recorded response bytes, requests per minute and the peak minute, top endpoints, hourly traffic, method and status-category distributions, and top endpoints by response bytes. Byte totals ignore missing sizes because those are null in the cleaned data.
-
-`ErrorAnalytics` reports overall, 4xx, and 5xx counts and percentages; individual error status counts; endpoints with the most 404/500 responses; and server error rates by minute.
-
-`SecurityAnalytics` applies configurable rules for high per-minute request volume, excessive 404 responses, high per-minute 4xx ratio, and many distinct endpoints in a minute. Matches are investigation signals and can also come from legitimate shared clients or automation.
-
-Run the included synthetic scenario to see known rule matches:
+Run the synthetic scenario that demonstrates suspicious-activity rules:
 
 ```powershell
 sbt "runMain loganalytics.Main data/sample/synthetic_access.log"
 ```
 
-The synthetic sample uses documentation-only IP addresses and deliberately includes high-volume requests, more than 100 404 responses from one client, a 75% 4xx rate, and many distinct endpoints. The historical NASA sample is not used as suspicious-activity ground truth.
+The optional second argument selects the output root. For example:
+
+```powershell
+sbt "runMain loganalytics.Main data/sample/sample.log output"
+```
+
+Run automated tests:
+
+```powershell
+sbt test
+```
+
+## Analytics
+
+- Total requests, distinct client hosts, and total recorded response bytes
+- Requests per minute, peak traffic minute, hourly traffic, and top endpoints
+- Requests by method and status category
+- Endpoints ranked by response bytes
+- Overall, 4xx, and 5xx error counts and percentages
+- Error counts by status, endpoints with 404/500 errors, and server error rate per minute
+- Configurable rules for high per-minute request volume, excessive 404s, high per-minute 4xx ratio, and many distinct endpoints
+- Review counts for malformed records, invalid timestamps, and invalid status codes
+
+Security matches are signals for investigation. Shared clients, monitors, and legitimate automation can also match these rules. The historical NASA sample is not security ground truth; suspicious-activity examples use synthetic traffic and documentation-only IP addresses.
+
+## Outputs
+
+Each run overwrites the generated output for its target paths:
+
+- `output/parquet/access_logs/` contains cleaned records partitioned by date.
+- `output/reports/` contains Spark CSV directories for traffic, errors, suspicious activity, and records needing review.
+
+Each CSV directory contains a header and one or more `part-*.csv` files. Minute-level reports may have multiple part files. The small summary reports are coalesced to one file.
+
+## Sample run results
+
+The 10,000-line sample produced 10,000 clean records and no records needing review. It contained 936 distinct client hosts, 246,479,803 recorded response bytes, 48 404 responses, and no 5xx responses. Its busiest minute had 87 requests.
+
+The included synthetic sample contains 462 records and deliberately triggers the request-volume, 404-volume, 4xx-ratio, and distinct-endpoint rules.
+
+## Benchmark
+
+One successful end-to-end run of the 10,000-line sample took about 24 seconds as reported by SBT, including Spark startup, console reports, and Parquet/CSV writes. It ran locally on Windows 11 with Java 17, Spark 4.0.1, and `local[*]`. This is a development baseline, not a processing-only benchmark; no full-dataset timing has been recorded.
+
+## Limitations and next steps
+
+- These logs have no request latency or user-agent values, so latency percentiles and user-agent analytics are unavailable.
+- The parser targets Common/Combined-style records, not arbitrary custom log formats.
+- Duplicate lines are preserved because identical lines can represent legitimate separate requests.
+- Security detections are fixed-window rules, not a trained anomaly model.
+- A dashboard, synthetic Nginx latency dataset, and full-dataset benchmark are possible follow-up work.
+
+The pipeline uses Spark SQL and built-in DataFrame expressions for parsing, grouping, and aggregation. It limits console previews and does not collect the full log dataset to the driver. Consider caching the cleaned DataFrame only when repeated downstream actions justify the memory cost; use `explain(true)` to inspect plans while tuning.
+
+## Repository hygiene
+
+The raw dataset, generated output, SBT targets, and Metals/Bloop state are ignored by Git. The two small sample logs are explicitly included by `.gitignore` exceptions.
