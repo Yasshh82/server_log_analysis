@@ -2,7 +2,7 @@
 
 A local Scala and Apache Spark project for exploring and analyzing NASA's July 1995 HTTP access logs.
 
-## Current phase: HTTP error analytics
+## Current phase: suspicious activity detection
 
 Requirements: Java 17 or 21 and SBT. The project pins Scala 2.13.16 and Spark 4.0.1.
 
@@ -27,3 +27,13 @@ The full source file is stored at `data/raw/nasa_access.log`; the sample is at `
 `TrafficAnalytics` reports total requests, distinct client identifiers, total recorded response bytes, requests per minute and the peak minute, top endpoints, hourly traffic, method and status-category distributions, and top endpoints by response bytes. Byte totals ignore missing sizes because those are null in the cleaned data.
 
 `ErrorAnalytics` reports overall, 4xx, and 5xx counts and percentages; individual error status counts; endpoints with the most 404/500 responses; and server error rates by minute.
+
+`SecurityAnalytics` applies configurable rules for high per-minute request volume, excessive 404 responses, high per-minute 4xx ratio, and many distinct endpoints in a minute. Matches are investigation signals and can also come from legitimate shared clients or automation.
+
+Run the included synthetic scenario to see known rule matches:
+
+```powershell
+sbt "runMain loganalytics.Main data/sample/synthetic_access.log"
+```
+
+The synthetic sample uses documentation-only IP addresses and deliberately includes high-volume requests, more than 100 404 responses from one client, a 75% 4xx rate, and many distinct endpoints. The historical NASA sample is not used as suspicious-activity ground truth.

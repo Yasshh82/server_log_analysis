@@ -2,6 +2,7 @@ package loganalytics
 
 import org.apache.spark.sql.SparkSession
 import loganalytics.analytics.ErrorAnalytics
+import loganalytics.analytics.SecurityAnalytics
 import loganalytics.analytics.TrafficAnalytics
 import loganalytics.parser.AccessLogParser
 import loganalytics.transform.LogTransformer
@@ -24,6 +25,7 @@ object Main {
       val result = LogTransformer.transform(parsedLogs)
       val traffic = TrafficAnalytics.analyze(result.cleanLogs)(spark)
       val errors = ErrorAnalytics.analyze(result.cleanLogs)(spark)
+      val security = SecurityAnalytics.analyze(result.cleanLogs)(spark)
 
       result.cleanLogs.show(10, truncate = false)
 
@@ -56,6 +58,9 @@ object Main {
       errors.endpointFailures.show(truncate = false)
       println("Server error rate per minute (first 20):")
       errors.serverErrorRatePerMinute.show(20, truncate = false)
+
+      println("Suspicious activity rule matches:")
+      security.detections.show(100, truncate = false)
 
       if (result.reviewLogs.limit(1).count() > 0) {
         println("Records needing review:")
