@@ -27,6 +27,7 @@ flowchart LR
 - SBT 1.10.7
 - ScalaTest 3.2.19
 - Parquet and CSV output
+- Streamlit and pandas dashboard
 
 ## Dataset and attribution
 
@@ -72,6 +73,17 @@ Run automated tests:
 sbt test
 ```
 
+## Dashboard
+
+Install the Python dashboard dependencies and launch the Streamlit app:
+
+```powershell
+python -m pip install -r requirements.txt
+streamlit run dashboard/app.py
+```
+
+Choose an analysis from the sidebar. Each page visualizes its corresponding Spark report, shows the report rows, and provides a CSV download for that page. The reports directory defaults to `output/reports`; change it in the sidebar when using a different output root. Run the Scala pipeline first if the report folders are missing.
+
 ## Analytics
 
 - Total requests, distinct client hosts, and total recorded response bytes
@@ -110,7 +122,7 @@ One successful end-to-end run of the 10,000-line sample took about 24 seconds as
 - The parser targets Common/Combined-style records, not arbitrary custom log formats.
 - Duplicate lines are preserved because identical lines can represent legitimate separate requests.
 - Security detections are fixed-window rules, not a trained anomaly model.
-- A dashboard, synthetic Nginx latency dataset, and full-dataset benchmark are possible follow-up work.
+- A synthetic Nginx latency dataset and full-dataset benchmark are possible follow-up work.
 
 The pipeline uses Spark SQL and built-in DataFrame expressions for parsing, grouping, and aggregation. It limits console previews and does not collect the full log dataset to the driver. Consider caching the cleaned DataFrame only when repeated downstream actions justify the memory cost; use `explain(true)` to inspect plans while tuning.
 
